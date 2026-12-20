@@ -72,10 +72,10 @@ def extract_video_id(url: str) -> str | None:
     return m.group(1) if m else None
 
 def detect_platform(url: str) -> str:
-    url_lower = url.lower()
-    if re.search(r"(youtube\.com|youtu\.be)", url_lower):
+    host = (urllib.parse.urlsplit(url).hostname or "").lower().rstrip(".")
+    if host == "youtu.be" or host == "youtube.com" or host.endswith(".youtube.com"):
         return "youtube"
-    if re.search(r"(instagram\.com)", url_lower):
+    if host == "instagram.com" or host.endswith(".instagram.com"):
         return "instagram"
     return "unknown"
 
