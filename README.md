@@ -8,23 +8,26 @@
 [![yt-dlp](https://img.shields.io/badge/yt--dlp-powered-FF0000?logo=youtube&logoColor=white)](https://github.com/yt-dlp/yt-dlp)
 [![Windows](https://img.shields.io/badge/Windows-supported-0078D4?logo=windows&logoColor=white)](https://www.microsoft.com/windows)
 
-Built by `daxler_boi`
+Built by **daxler boi**
 
-Transcribo is a full-stack video transcription web app. Paste a YouTube/Instagram link or upload a local audio/video file — get the full transcript with timestamped segments.
+**Live app:** https://transcribo-g0n0.onrender.com/
+
+Transcribo is an Instagram Reels-first transcription app. Paste a public Instagram Reel link to turn spoken audio into a readable transcript with timestamps. You can also transcribe supported YouTube links or upload an audio/video file. The interface is designed around a simple mobile-friendly workflow, with transcript copying, subtitle exports and a personal history panel.
 
 ---
 
-## What It Does
+## Features
 
-- **YouTube transcripts** — Fetches existing captions instantly via YouTube's API. No download. No GPU.
-- **Instagram + supported yt-dlp platforms** — Falls back to yt-dlp + optional OpenAI Whisper when captions are unavailable.
-- **Local file upload** — Upload MP3, MP4, WAV, WebM, MOV, AVI, MKV and transcribe when the optional Whisper engine is installed and enabled.
-- **Multi-language** — Auto-detects available caption languages across 12 languages, picks the best match.
-- **Timestamped segments** — Returns the full transcript plus individual segments with start/end times.
-- **History sidebar** — ChatGPT-style panel on the left. Auto-saves every transcription. Rename, delete, or re-open past results.
-- **Copy to clipboard** — One-click copy of the full transcript text.
-- **User authentication** — Register, login, logout with JWT-based sessions. Server-side token blacklist on logout.
-- **Security controls** — URL scheme/credential/port checks, public DNS-address validation, upload limits, temporary-file cleanup, PBKDF2 password hashing and signed JWTs. DNS checks do not replace network-level egress restrictions.
+- **Instagram Reels-first workflow** — The main input is optimized for pasting an Instagram Reel URL. Instagram is the primary platform experience; YouTube remains supported.
+- **YouTube transcription** — Attempts to retrieve available captions before using the configured fallback pipeline.
+- **Audio/video uploads** — Select or drag and drop a supported media file. The current web interface displays a 24 MB upload limit; server-side limits are configured separately.
+- **Full transcript and timestamps** — Read the complete transcript alongside timestamped segments when the transcription engine returns them.
+- **Copy and export** — Copy the full transcript or export available transcript data as `.txt`, `.srt` or `.vtt` files.
+- **Personal history** — Open the slide-in history sidebar to revisit previous transcriptions, start a fresh session, or remove an entry.
+- **Account access** — Register, log in and log out using JWT-based authentication.
+- **Theme control** — Switch between light and dark appearance.
+- **Responsive interface** — A mobile-first layout with touch-friendly controls, readable transcript cards and layouts that adapt to smaller screens.
+- **Security controls** — URL validation, upload limits, temporary-file cleanup, PBKDF2 password hashing and signed JWTs. DNS checks do not replace network-level egress restrictions.
 
 ---
 
@@ -49,8 +52,9 @@ The frontend handles three states: loading (token validation), auth page (login/
 ### Frontend
 - **React 19** — UI framework
 - **Vite 8** — Build tool and dev server
-- **CSS** — Plain CSS (no framework, no dependencies)
-- **Icons** — Inline SVG components (waveform, YouTube, Instagram, hamburger, trash, plus)
+- **CSS** — Custom responsive CSS, without a styling framework
+- **Interface** — Instagram-first URL entry, responsive upload area, transcript/result cards, export controls, history sidebar, and light/dark theme toggle
+- **Icons** — Lightweight inline SVG icons for the interface
 
 ### Backend
 - **Python 3.13+** — Runtime
@@ -76,7 +80,7 @@ FastAPI Backend (localhost:8000)
   Serves: built React frontend + API routes
   SQLite database (DATA_DIR/transcribo.sqlite3)
       │
-      ├── Auth System ──► JSON file (data.json)
+      ├── Auth System ──► SQLite database
       │      ├─ POST /api/auth/register
       │      ├─ POST /api/auth/login
       │      ├─ POST /api/auth/logout
@@ -188,24 +192,24 @@ No C-extension dependencies. Pure Python only. No passlib, no bcrypt, no python-
 React entry point. Wraps the entire app in `AuthProvider` to make auth state available everywhere.
 
 #### `video-transcriber-frontend/src/App.jsx`
-Main application component. Contains three logical views:
+Main application component. The signed-in workspace is Instagram-first: its primary call to action is to paste an Instagram Reel URL, while YouTube links and local media uploads remain secondary supported inputs. Contains three logical views:
 
 1. **Loading screen** — Shown while checking if an existing JWT token is still valid
 2. **Auth page** — Login or Register form with error display and mode switching
 3. **Transcribe page** — The main interface:
-   - Header with app name, hamburger menu (sidebar toggle), user email, logout button
-   - URL input + Transcribe button
-   - File upload dropzone + Transcribe file button
-   - Error display area
-   - Results section: platform badge, full transcript, timestamped segments, copy button
-   - History sidebar (slides in from left)
+   - Compact header with history toggle, app identity, theme control and account actions
+   - Instagram Reel URL field with a platform-aware transcription action
+   - Secondary drag-and-drop audio/video upload area
+   - Loading and error feedback
+   - Results with platform label, full transcript, timestamped segments, copy and export actions
+   - Slide-in history sidebar for saved results
 
 Key components:
 - `AuthPage` — Login/register form with email + password inputs, submit, error display
 - `Sidebar` — History panel with new-chat button, scrollable list of past transcriptions, delete button per item
 - `TranscribePage` — Main interface orchestrating URL transcription, file upload, history management
 
-Inline SVG icons: WaveIcon, YouTubeIcon, InstagramIcon, HamburgerIcon, PlusIcon, TrashIcon
+Inline SVG icons are used for the brand mark, YouTube result label, navigation and common actions. Instagram is identified with text rather than a large platform logo.
 
 #### `video-transcriber-frontend/src/AuthContext.jsx`
 React context for authentication state management.
@@ -217,19 +221,7 @@ React context for authentication state management.
 - **`logout()`**: POST to `/api/auth/logout`, clears token and user state
 
 #### `video-transcriber-frontend/src/App.css`
-Complete styling for the entire application (~675 lines). Covers:
-- App layout with sidebar + main content area
-- Header with brand, user info, logout
-- URL input + Transcribe button with focus rings and hover states
-- File upload dropzone with dashed border and selected file display
-- Loading spinner and progress bar animations
-- Error message styling (red card)
-- Result cards with platform badges (YouTube orange, Instagram pink, local green)
-- Transcript full text and timestamped segments list
-- Auth page (centered card layout with form inputs)
-- Sidebar (dark panel, slide-in animation, overlay)
-- History items with hover delete button
-- Responsive breakpoint at 900px
+Custom styling for the complete application. The latest UI pass adds a clearer typographic hierarchy, a more prominent Instagram-first heading, a refined URL-entry panel, quieter upload treatment, improved transcript cards, timestamp chips, more consistent action buttons, and subtle depth for the history and authentication panels. Mobile layouts use stacked controls, full-width actions, safe-area spacing and touch-friendly targets. Keyboard focus states and reduced-motion preferences are also supported.
 
 #### `video-transcriber-frontend/vite.config.js`
 Vite configuration with API proxy for development. Proxies `/api/*` requests to FastAPI on port 8000 with 10-minute timeout.
@@ -563,13 +555,15 @@ video-transcriber/
 
 ---
 
-## Platform Notes
+## Platform & Deployment Notes
 
-- **Render deploy** — YouTube blocks Render's IP range. YouTube captions won't work from the cloud. Set `YOUTUBE_COOKIES` env var with browser cookies to bypass, or run locally with `start.bat`.
-- **Whisper on hosted deployments** — Disabled by default. Install the optional Whisper dependency and provision sufficient RAM/CPU before enabling it.
-- **File upload** — Uploads are limited to 250MB by default. Transcription requires Whisper to be installed and enabled.
-- **All stdlib auth** — No external auth libraries. `hashlib` + `hmac` + `base64` only.
-- **History** — Auto-saves every transcription to SQLite. Sidebar shows all past transcriptions with rename and delete.
+- **Instagram-first, not Instagram-only** — The interface prioritizes Instagram Reels. YouTube links and local audio/video files are also supported.
+- **Hosted transcription dependencies** — URL transcription and local uploads depend on the backend's configured extraction/transcription tools. Whisper is optional and disabled by default unless installed and enabled with `WHISPER_ENABLED=1`.
+- **YouTube availability** — YouTube may restrict requests from hosted server IPs. If caption retrieval is blocked, configure `YOUTUBE_COOKIES` where appropriate or test locally.
+- **Upload limits** — The current frontend displays a 24 MB file limit. The backend also enforces its own configurable upload limit; keep the two settings aligned when changing deployment limits.
+- **Persistent storage** — Mount `DATA_DIR` to a persistent volume in hosted deployments so the SQLite database and user history survive redeploys.
+- **Authentication** — Uses standard-library password hashing and HMAC-signed JWTs.
+- **History** — Transcription results are saved to SQLite and can be reopened or deleted from the history sidebar.
 
 ---
 
