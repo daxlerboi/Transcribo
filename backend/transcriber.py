@@ -4,6 +4,7 @@ import json
 import urllib.request, urllib.error
 import tempfile
 import subprocess
+import mimetypes
 import urllib.parse
 import base64
 import socket
@@ -15,7 +16,7 @@ from youtube_transcript_api import YouTubeTranscriptApi
 WHISPER_ENABLED = os.getenv("WHISPER_ENABLED", "0") == "1"
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "").strip()
 GROQ_MODEL = os.getenv("GROQ_MODEL", "whisper-large-v3-turbo")
-GROQ_MAX_FILE_SIZE = int(os.getenv("GROQ_MAX_FILE_SIZE", str(25 * 1024 * 1024)))
+GROQ_MAX_FILE_SIZE = int(os.getenv("GROQ_MAX_FILE_SIZE", str(24 * 1024 * 1024)))
 _whisper_model = None
 
 def get_whisper_model():
@@ -271,7 +272,7 @@ def transcribe_audio(audio_path: str) -> dict:
                         "file": (
                             os.path.basename(audio_path),
                             audio_file,
-                            "application/octet-stream",
+                            mimetypes.guess_type(audio_path)[0] or "application/octet-stream",
                         )
                     },
                     timeout=(30, 600),
