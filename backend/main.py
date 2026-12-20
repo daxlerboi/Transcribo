@@ -11,9 +11,9 @@ from transcriber import process_url, validate_url, transcribe_audio
 from auth import router as auth_router, get_current_user
 from database import find_many, find_one, insert_one, update_one, delete_one
 
-AUDIO_EXTS = {".m4a", ".mp3", ".wav", ".webm", ".ogg", ".mp4", ".mov", ".avi", ".mkv"}
+AUDIO_EXTS = {".flac", ".m4a", ".mp3", ".mpeg", ".mpga", ".wav", ".webm", ".ogg", ".mp4"}
 # Keep uploads within Groq free-tier file limits by default; can be raised deliberately via Render env.
-MAX_FILE_SIZE = int(os.getenv("MAX_FILE_SIZE", str(25 * 1024 * 1024)))
+MAX_FILE_SIZE = int(os.getenv("MAX_FILE_SIZE", str(24 * 1024 * 1024)))
 TRANSCRIPTION_TIMEOUT = int(os.getenv("TRANSCRIPTION_TIMEOUT", "600"))
 TRANSCRIPTION_SEMAPHORE = asyncio.Semaphore(max(1, int(os.getenv("MAX_CONCURRENT_TRANSCRIPTIONS", "1"))))
 
