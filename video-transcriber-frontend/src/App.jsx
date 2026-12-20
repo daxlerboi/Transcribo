@@ -579,7 +579,7 @@ function TranscribePage() {
               </div>
             ) : (
               <span className="file-placeholder">
-                Click to select or drag & drop an audio/video file
+                Click to select or drag & drop an audio/video file (max 25 MB)
               </span>
             )}
           </div>
