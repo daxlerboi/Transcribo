@@ -1605,3 +1605,397 @@ kbd {
   font-size: 12px;
   line-height: 1.5;
 }
+
+
+/* ── Transcribo UI polish: calmer hierarchy, clearer workspace ── */
+:root {
+  --ui-accent-soft: rgba(217, 70, 131, 0.09);
+  --ui-ring: rgba(217, 70, 131, 0.16);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+button,
+input {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:focus-visible,
+input:focus-visible,
+.file-dropzone:focus-visible {
+  outline: 3px solid var(--ui-ring);
+  outline-offset: 2px;
+}
+
+.app-main {
+  width: min(100%, 860px);
+  max-width: 860px;
+  padding-top: 42px;
+}
+
+.header {
+  text-align: left;
+  margin-bottom: 30px;
+}
+
+.header::before {
+  content: "INSTAGRAM REELS · TRANSCRIPTION";
+  display: inline-flex;
+  align-items: center;
+  margin-bottom: 13px;
+  padding: 6px 10px;
+  border: 1px solid var(--border-light);
+  border-radius: 999px;
+  background: var(--ui-accent-soft);
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: .12em;
+}
+
+.header-top {
+  margin-bottom: 22px;
+}
+
+.header-brand {
+  gap: 10px;
+}
+
+.header-brand > svg {
+  width: 30px;
+  height: 30px;
+  padding: 5px;
+  border-radius: 9px;
+  background: var(--ui-accent-soft);
+}
+
+.header h1 {
+  font-size: 21px;
+  font-weight: 750;
+  letter-spacing: -.045em;
+}
+
+.header .subtitle {
+  display: block;
+  max-width: 680px;
+  margin: 0;
+  color: var(--text);
+  font-size: clamp(27px, 4vw, 40px);
+  font-weight: 760;
+  letter-spacing: -.055em;
+  line-height: 1.12;
+}
+
+.platform-note {
+  max-width: 560px;
+  margin-top: 12px;
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.header-actions {
+  gap: 9px;
+}
+
+.theme-toggle {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+}
+
+.logout-btn {
+  min-height: 38px;
+  padding: 0 13px;
+  border-radius: 10px;
+}
+
+.input-area {
+  align-items: stretch;
+  gap: 10px;
+  padding: 9px;
+  margin-bottom: 14px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--bg-card);
+  box-shadow: 0 10px 30px rgba(20, 20, 35, .045);
+}
+
+.url-input {
+  min-width: 0;
+  min-height: 48px;
+  padding: 13px 14px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  box-shadow: none;
+}
+
+.url-input:focus {
+  border-color: var(--accent);
+  background: var(--bg-input);
+  box-shadow: 0 0 0 3px var(--ui-ring);
+}
+
+.transcribe-btn {
+  min-height: 48px;
+  padding: 0 22px;
+  border-radius: 11px;
+  font-weight: 650;
+  letter-spacing: -.01em;
+  box-shadow: 0 5px 14px rgba(108, 71, 255, .16);
+}
+
+.file-area {
+  margin-bottom: 30px;
+}
+
+.file-dropzone {
+  min-height: 76px;
+  padding: 20px;
+  border-width: 1px;
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--bg-card) 72%, transparent);
+}
+
+.file-dropzone:hover,
+.file-dropzone.drag-over {
+  border-color: var(--accent);
+  background: var(--ui-accent-soft);
+  transform: none;
+}
+
+.file-placeholder {
+  font-size: 13px;
+}
+
+.file-area .transcribe-btn {
+  margin-top: 10px;
+}
+
+.result {
+  padding-top: 8px;
+}
+
+.result-header {
+  margin-bottom: 14px;
+}
+
+.platform-badge {
+  min-height: 30px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  font-weight: 650;
+}
+
+.result-actions {
+  gap: 8px;
+}
+
+.icon-btn {
+  min-height: 36px;
+  padding: 7px 12px;
+  border-radius: 9px;
+  font-weight: 600;
+}
+
+.transcript-full,
+.segments {
+  padding: 22px;
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  box-shadow: 0 8px 24px rgba(20, 20, 35, .025);
+}
+
+.transcript-full h3,
+.segments h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  font-size: 11px;
+  letter-spacing: .11em;
+}
+
+.transcript-full p {
+  font-size: 15px;
+  line-height: 1.85;
+}
+
+.segment-list {
+  gap: 3px;
+}
+
+.segment {
+  gap: 13px;
+  padding: 10px 9px;
+  border-radius: 9px;
+}
+
+.segment-time {
+  min-width: 42px;
+  padding: 3px 6px;
+  border-radius: 6px;
+  background: var(--ui-accent-soft);
+  font-size: 11px;
+  text-align: center;
+}
+
+.segment-copy {
+  opacity: .45;
+  min-width: 28px;
+  min-height: 28px;
+}
+
+.segment:hover .segment-copy,
+.segment-copy:focus-visible {
+  opacity: 1;
+}
+
+.export-menu {
+  margin-top: 8px;
+  padding: 5px;
+  border-radius: 11px;
+  box-shadow: 0 16px 40px rgba(0,0,0,.14);
+}
+
+.export-menu button {
+  min-height: 38px;
+  padding: 9px 11px;
+  border-radius: 7px;
+}
+
+.error {
+  border-radius: 11px;
+}
+
+.loading-bar {
+  height: 4px;
+  border-radius: 999px;
+}
+
+.auth-card {
+  border: 1px solid var(--border-light);
+  box-shadow: 0 22px 70px rgba(0,0,0,.09);
+}
+
+.sidebar {
+  box-shadow: 12px 0 40px rgba(0,0,0,.12);
+}
+
+.history-item {
+  min-height: 48px;
+  border-radius: 10px;
+}
+
+@media (min-width: 900px) {
+  .app-main {
+    padding-right: 36px;
+    padding-left: 36px;
+  }
+}
+
+@media (max-width: 600px) {
+  .app-main {
+    padding: 20px 16px calc(34px + env(safe-area-inset-bottom));
+  }
+
+  .header {
+    margin-bottom: 23px;
+  }
+
+  .header::before {
+    margin-bottom: 12px;
+    font-size: 9px;
+  }
+
+  .header-top {
+    margin-bottom: 20px;
+  }
+
+  .header .subtitle {
+    max-width: 100%;
+    font-size: clamp(27px, 8vw, 34px);
+    line-height: 1.12;
+    letter-spacing: -.05em;
+  }
+
+  .platform-note {
+    margin-top: 10px;
+    font-size: 12px;
+  }
+
+  .input-area {
+    gap: 8px;
+    padding: 8px;
+    border-radius: 14px;
+  }
+
+  .url-input {
+    min-height: 50px;
+    padding: 12px;
+    background: var(--bg-input);
+    border: 1px solid var(--border-light);
+    border-radius: 10px;
+  }
+
+  .input-area .transcribe-btn {
+    min-height: 48px;
+    border-radius: 10px;
+  }
+
+  .file-area {
+    margin-bottom: 25px;
+  }
+
+  .file-dropzone {
+    min-height: 82px;
+    padding: 16px 12px;
+  }
+
+  .transcript-full,
+  .segments {
+    padding: 17px 15px;
+    border-radius: 13px;
+  }
+
+  .result-actions {
+    flex: 1 1 100%;
+  }
+
+  .result-actions > * {
+    flex: 1 1 0;
+  }
+
+  .result-actions .icon-btn {
+    width: 100%;
+    min-height: 42px;
+  }
+
+  .segment {
+    gap: 8px;
+    padding: 9px 2px;
+  }
+
+  .segment-time {
+    min-width: 40px;
+    padding: 4px 3px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}
