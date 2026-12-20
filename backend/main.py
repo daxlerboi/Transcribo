@@ -2,6 +2,7 @@ import os
 import asyncio
 import tempfile
 import shutil
+import logging
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, Depends, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
@@ -79,6 +80,7 @@ async def transcribe(req: TranscribeRequest, user: dict = Depends(get_current_us
     except HTTPException:
         raise
     except Exception:
+        logging.exception("Unexpected error while transcribing URL")
         raise HTTPException(500, "Transcription failed. Check the server logs for details.")
 
 
@@ -152,6 +154,7 @@ async def transcribe_file(file: UploadFile = File(...), user: dict = Depends(get
     except HTTPException:
         raise
     except Exception:
+        logging.exception("Unexpected error while transcribing uploaded file")
         raise HTTPException(500, "File transcription failed. Check the server logs for details.")
     finally:
         await file.close()
