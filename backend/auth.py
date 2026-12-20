@@ -9,7 +9,7 @@ from dotenv import load_dotenv
 from fastapi import APIRouter, HTTPException, Depends
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field, field_validator
-from database import find_one, insert_one, update_one
+from database import find_one, insert_one, update_one, DuplicateEmailError
 
 load_dotenv()
 
@@ -132,10 +132,17 @@ async def get_current_user(credentials: HTTPAuthorizationCredentials | None = De
     user = await find_one("users", {"email": payload["sub"]})
     if not user:
         raise HTTPException(401, "User not found")
-    active_blacklist = [t for t in user.get("tokens_blacklisted", []) if t != token]
-    if token in user.get("tokens_blacklisted", []):
+    blacklist = user.get("tokens_blacklisted", [])
+    if token in blacklist:
         raise HTTPException(401, "Token revoked")
-    if len(active_blacklist) != len(user.get("tokens_blacklisted", [])):
+    active_blacklist = []
+    for revoked_token in blacklist:
+        try:
+            _decode_jwt(revoked_token)
+            active_blacklist.append(revoked_token)
+        except (ValueError, TypeError, KeyError, json.JSONDecodeError):
+            continue
+    if len(active_blacklist) != len(blacklist):
         await update_one("users", {"_id": user["_id"]}, {"tokens_blacklisted": active_blacklist})
     return user
 
@@ -145,11 +152,14 @@ async def register(req: RegisterRequest):
     existing = await find_one("users", {"email": req.email})
     if existing:
         raise HTTPException(409, "Email already registered")
-    user = await insert_one("users", {
-        "email": req.email,
-        "password": _hash_password(req.password),
-        "tokens_blacklisted": [],
-    })
+    try:
+        user = await insert_one("users", {
+            "email": req.email,
+            "password": _hash_password(req.password),
+            "tokens_blacklisted": [],
+        })
+    except DuplicateEmailError:
+        raise HTTPException(409, "Email already registered")
     token = create_token(req.email)
     return TokenResponse(access_token=token, user=UserResponse(id=user["_id"], email=user["email"]))
 
