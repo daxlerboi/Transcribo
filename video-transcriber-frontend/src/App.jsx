@@ -21,16 +21,6 @@ function YouTubeIcon() {
   );
 }
 
-function InstagramIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="2" y="2" width="20" height="20" rx="5"/>
-      <circle cx="12" cy="12" r="5"/>
-      <circle cx="17.5" cy="6.5" r="1.2" fill="currentColor" stroke="none"/>
-    </svg>
-  );
-}
-
 function HamburgerIcon() {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -528,7 +518,7 @@ function TranscribePage() {
             </div>
           </div>
           <p className="subtitle">
-            <InstagramIcon /> Turn Instagram Reels into clean, timestamped transcripts
+            Turn Instagram Reels into clean, timestamped transcripts
           </p>
           <p className="platform-note">
             Built for Instagram Reels. YouTube links and audio/video uploads are supported too.
@@ -609,7 +599,7 @@ function TranscribePage() {
           <div className="result">
             <div className="result-header">
               <span className={"platform-badge " + result.platform}>
-                {result.platform === "youtube" ? <><YouTubeIcon /> YouTube</> : result.platform === "instagram" ? <><InstagramIcon /> Instagram</> : <><WaveIcon /> Local file</>}
+                {result.platform === "youtube" ? <><YouTubeIcon /> YouTube</> : result.platform === "instagram" ? <>Instagram</> : <><WaveIcon /> Local file</>}
               </span>
               <div className="result-actions">
                 <div className="export-wrapper" ref={exportRef}>
