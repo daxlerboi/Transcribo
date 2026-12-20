@@ -15,6 +15,25 @@ AUDIO_EXTS = {".m4a", ".mp3", ".wav", ".webm", ".ogg", ".mp4", ".mov", ".avi", "
 MAX_FILE_SIZE = int(os.getenv("MAX_FILE_SIZE", str(250 * 1024 * 1024)))
 TRANSCRIPTION_TIMEOUT = int(os.getenv("TRANSCRIPTION_TIMEOUT", "600"))
 TRANSCRIPTION_SEMAPHORE = asyncio.Semaphore(max(1, int(os.getenv("MAX_CONCURRENT_TRANSCRIPTIONS", "1"))))
+
+async def run_transcription(func, *args, on_finished=None):
+    """Keep the worker slot and temporary files alive until the thread really exits."""
+    await TRANSCRIPTION_SEMAPHORE.acquire()
+    loop = asyncio.get_running_loop()
+    worker = loop.run_in_executor(None, func, *args)
+
+    def finished(task):
+        try:
+            task.exception()
+        except (asyncio.CancelledError, Exception):
+            pass
+        finally:
+            if on_finished:
+                on_finished()
+            TRANSCRIPTION_SEMAPHORE.release()
+
+    worker.add_done_callback(finished)
+    return await asyncio.wait_for(asyncio.shield(worker), timeout=TRANSCRIPTION_TIMEOUT)
 ORIGINS = [origin.strip() for origin in os.getenv("ORIGINS", "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173").split(",") if origin.strip()]
 
 app = FastAPI(title="Transcribo API")
@@ -46,13 +65,8 @@ class RenameRequest(BaseModel):
 @app.post("/api/transcribe", response_model=TranscribeResponse)
 async def transcribe(req: TranscribeRequest, user: dict = Depends(get_current_user)):
     validate_url(req.url)
-    loop = asyncio.get_running_loop()
     try:
-        async with TRANSCRIPTION_SEMAPHORE:
-            result = await asyncio.wait_for(
-                loop.run_in_executor(None, process_url, req.url),
-                timeout=TRANSCRIPTION_TIMEOUT,
-            )
+        result = await run_transcription(process_url, req.url)
         title = result.get("segments", [{}])[0].get("text", req.url)[:80]
         await insert_one("transcriptions", {
             "user_email": user["email"], "title": title, "url": req.url,
@@ -119,12 +133,10 @@ async def transcribe_file(file: UploadFile = File(...), user: dict = Depends(get
                 if size > MAX_FILE_SIZE:
                     raise HTTPException(413, f"File too large — maximum {MAX_FILE_SIZE // (1024 * 1024)} MB")
                 output.write(chunk)
-        loop = asyncio.get_running_loop()
-        async with TRANSCRIPTION_SEMAPHORE:
-            result = await asyncio.wait_for(
-                loop.run_in_executor(None, transcribe_audio, out_path),
-                timeout=TRANSCRIPTION_TIMEOUT,
-            )
+        result = await run_transcription(
+            transcribe_audio, out_path,
+            on_finished=lambda: shutil.rmtree(tmpdir, ignore_errors=True),
+        )
         title = result.get("segments", [{}])[0].get("text", file.filename or "untitled")[:80]
         file_label = Path(file.filename or "upload").name[:255]
         await insert_one("transcriptions", {
@@ -142,7 +154,7 @@ async def transcribe_file(file: UploadFile = File(...), user: dict = Depends(get
         raise HTTPException(500, "File transcription failed. Check the server logs for details.")
     finally:
         await file.close()
-        shutil.rmtree(tmpdir, ignore_errors=True)
+        # run_transcription owns cleanup once the worker exits, including after timeout.
 
 
 FRONTEND_DIR = Path(os.getenv("FRONTEND_DIR", str(Path(__file__).resolve().parent.parent / "video-transcriber-frontend" / "dist")))
