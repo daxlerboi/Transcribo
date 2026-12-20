@@ -12,7 +12,7 @@ from ipaddress import ip_address, ip_network
 from fastapi import HTTPException
 from youtube_transcript_api import YouTubeTranscriptApi
 
-WHISPER_ENABLED = os.getenv("WHISPER_ENABLED", "1") == "1"
+WHISPER_ENABLED = os.getenv("WHISPER_ENABLED", "0") == "1"
 _whisper_model = None
 
 def get_whisper_model():
