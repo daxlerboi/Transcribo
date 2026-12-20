@@ -17,14 +17,14 @@ Transcribo is a full-stack video transcription web app. Paste a YouTube/Instagra
 ## What It Does
 
 - **YouTube transcripts** — Fetches existing captions instantly via YouTube's API. No download. No GPU.
-- **Instagram + other platforms** — Falls back to yt-dlp + OpenAI Whisper for any video URL.
-- **Local file upload** — Upload MP3, MP4, WAV, WebM, MOV, AVI, MKV and transcribe with Whisper locally.
+- **Instagram + supported yt-dlp platforms** — Falls back to yt-dlp + optional OpenAI Whisper when captions are unavailable.
+- **Local file upload** — Upload MP3, MP4, WAV, WebM, MOV, AVI, MKV and transcribe when the optional Whisper engine is installed and enabled.
 - **Multi-language** — Auto-detects available caption languages across 12 languages, picks the best match.
 - **Timestamped segments** — Returns the full transcript plus individual segments with start/end times.
 - **History sidebar** — ChatGPT-style panel on the left. Auto-saves every transcription. Rename, delete, or re-open past results.
 - **Copy to clipboard** — One-click copy of the full transcript text.
 - **User authentication** — Register, login, logout with JWT-based sessions. Server-side token blacklist on logout.
-- **Security-first** — SSRF guard, URL validation, temp file cleanup, stdlib hashing (no legacy deps).
+- **Security controls** — URL scheme/credential/port checks, public DNS-address validation, upload limits, temporary-file cleanup, PBKDF2 password hashing and signed JWTs. DNS checks do not replace network-level egress restrictions.
 
 ---
 
@@ -40,7 +40,7 @@ The frontend handles three states: loading (token validation), auth page (login/
 
 **Auth is pure Python stdlib** — no passlib, no bcrypt, no python-jose. Uses `hashlib.pbkdf2_hmac` for password hashing and `hmac` + `base64` for JWT signing. This means zero C-extension build failures and full Python 3.14 compatibility.
 
-**Database is a JSON file** — no MongoDB, no SQLite, no server process. All data lives in `backend/data.json`, auto-created on first write.
+**Database is SQLite** — one local database file, WAL journaling and a one-time import of legacy `backend/data.json` records. Set `DATA_DIR` to a persistent volume in hosted deployments.
 
 ---
 
@@ -58,11 +58,11 @@ The frontend handles three states: loading (token validation), auth page (login/
 - **stdlib only for auth** — `hashlib.pbkdf2_hmac` (password hashing), `hmac` + `base64` (JWT)
 - **youtube-transcript-api** — Fetch existing YouTube captions (instant)
 - **yt-dlp** — Download audio from YouTube/Instagram
-- **OpenAI Whisper** — Speech-to-text (fallback for non-caption videos + file uploads)
+- **OpenAI Whisper (optional)** — Speech-to-text fallback for videos without captions and local file uploads; install `backend/requirements-whisper.txt` and set `WHISPER_ENABLED=1`
 - **Uvicorn** — ASGI server
 
 ### Database
-- **JSON file** (`backend/data.json`) — Single-file storage, auto-created, zero config. No database server needed.
+- **SQLite** (`transcribo.sqlite3`) — Embedded storage with WAL journaling. Legacy `backend/data.json` data is imported once when the new database is first initialized. Back up the SQLite file and mount `DATA_DIR` on persistent storage for hosted deployments.
 
 ---
 
@@ -74,6 +74,7 @@ User's Browser
       ▼
 FastAPI Backend (localhost:8000)
   Serves: built React frontend + API routes
+  SQLite database (DATA_DIR/transcribo.sqlite3)
       │
       ├── Auth System ──► JSON file (data.json)
       │      ├─ POST /api/auth/register
@@ -118,16 +119,13 @@ The FastAPI application entry point.
 
 ```python
 # Heavy transcription runs in a thread pool to not block the event loop
-result = await asyncio.wait_for(
-    asyncio.get_event_loop().run_in_executor(None, process_url, req.url),
-    timeout=600,
-)
+result = await run_transcription(process_url, req.url)  # worker slot remains held until thread exits
 ```
 
 #### `backend/auth.py`
 Authentication system with pure-stdlib JWT.
 
-- **Register** (`POST /api/auth/register`) — Validates email + password (min 6 chars), checks duplicates, hashes password with `hashlib.pbkdf2_hmac`, stores user, returns JWT token
+- **Register** (`POST /api/auth/register`) — Normalizes and validates email + password (min 10 characters), checks duplicates, hashes password with `hashlib.pbkdf2_hmac`, stores user, returns JWT token
 - **Login** (`POST /api/auth/login`) — Finds user by email, verifies password hash, returns JWT token
 - **Logout** (`POST /api/auth/logout`) — Adds current token to a blacklist stored on the user document
 - **Me** (`GET /api/auth/me`) — Returns the authenticated user's info
@@ -150,14 +148,15 @@ The core transcription engine.
 - **Cookie bypass** — If YouTube blocks the server IP, set `YOUTUBE_COOKIES` env var to base64-encoded JSON cookies from your browser
 
 #### `backend/database.py`
-JSON file database abstraction.
+SQLite document-store abstraction.
 
-- Stores everything in `backend/data.json`
-- Auto-creates file on first write if it doesn't exist
+- Stores records in `DATA_DIR/transcribo.sqlite3`
+- Enables SQLite WAL journaling and transactional writes
+- Imports legacy `backend/data.json` records once when the new database is empty
 - Methods: `find_one()`, `insert_one()`, `update_one()`, `delete_one()`, `find_many()`
 - All methods are async, called with `await` throughout auth and history routes
 - Auto-assigns UUIDs for `_id`, timestamps for `created_at`
-- Writes to disk after every mutation (atomic for single-process use)
+- Uses SQLite transactions and indexed collection/id lookups
 
 Methods:
 ```python
@@ -415,7 +414,7 @@ Transcribe an uploaded audio/video file.
 **Request:** Multipart form with `file` field
 - **Auth:** Required (Bearer token)
 - **Accepted types:** `.mp3`, `.mp4`, `.m4a`, `.wav`, `.webm`, `.ogg`, `.mov`, `.avi`, `.mkv`
-- **Max size:** 1GB
+- **Max size:** 250MB (configurable with `MAX_FILE_SIZE`)
 
 **Response (200):** Same format as `POST /api/transcribe` with `"platform": "local"`
 
@@ -454,12 +453,13 @@ Delete a transcription.
 | 1 | **CORS locked down** — pinned to specific origins, not wide-open `["*"]` | `main.py` |
 | 2 | **URL scheme validation** — Only `http`/`https` allowed. Blocks `file://`, `ftp://`, `data://` | `transcriber.py` |
 | 3 | **URL length limit** — Capped at 2048 characters | `transcriber.py` |
-| 4 | **SSRF guard** — Blocks private IP ranges: `127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `169.254.0.0/16`, `::1/128` | `transcriber.py` |
+| 4 | **URL network checks** — Resolves hostnames and rejects non-public IP targets; enforce outbound network restrictions too because redirects/DNS changes can bypass application-level checks | `transcriber.py` |
 | 5 | **Temp dir cleanup** — Every download/file upload gets an isolated temp dir, cleaned up on both success and error | `transcriber.py` |
 | 6 | **Password hashing** — PBKDF2-HMAC-SHA256 with random salt | `auth.py` |
 | 7 | **JWT token blacklist** — Logout adds token to server-side blacklist, checked on every authenticated request | `auth.py` |
 | 8 | **File type validation** — Only accepted audio/video extensions allowed for upload | `main.py` |
-| 9 | **File size limit** — 1GB max upload size enforced during streaming write | `main.py` |
+| 9 | **File size limit** — 250MB default, enforced while streaming the upload | `main.py` |
+| 10 | **Worker limits** — Bounds concurrent transcriptions and retains worker slots/temp files until timed-out threads actually finish | `main.py` |
 
 ---
 
@@ -467,9 +467,9 @@ Delete a transcription.
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `JWT_SECRET` | `dev-secret` | Secret for signing JWT tokens (change in production) |
+| `JWT_SECRET` | local development fallback | Secret for signing JWT tokens; required when `ENVIRONMENT=production` |
 | `YOUTUBE_COOKIES` | — | Base64-encoded JSON cookies from browser (bypass YouTube IP block) |
-| `WHISPER_ENABLED` | `1` | Set to `0` to disable Whisper on low-memory servers |
+| `WHISPER_ENABLED` | `0` | Set to `1` after installing `backend/requirements-whisper.txt` to enable Whisper |
 
 ---
 
@@ -566,10 +566,10 @@ video-transcriber/
 ## Platform Notes
 
 - **Render deploy** — YouTube blocks Render's IP range. YouTube captions won't work from the cloud. Set `YOUTUBE_COOKIES` env var with browser cookies to bypass, or run locally with `start.bat`.
-- **Whisper on Render** — Disabled by default (512MB RAM can't load 1.5GB model). Set `WHISPER_ENABLED=0` env var.
-- **File upload on Render** — Won't work because Whisper is disabled. File upload + transcription only works locally.
+- **Whisper on hosted deployments** — Disabled by default. Install the optional Whisper dependency and provision sufficient RAM/CPU before enabling it.
+- **File upload** — Uploads are limited to 250MB by default. Transcription requires Whisper to be installed and enabled.
 - **All stdlib auth** — No external auth libraries. `hashlib` + `hmac` + `base64` only.
-- **History** — Auto-saves every transcription to `data.json`. Sidebar shows all past transcriptions with rename and delete.
+- **History** — Auto-saves every transcription to SQLite. Sidebar shows all past transcriptions with rename and delete.
 
 ---
 

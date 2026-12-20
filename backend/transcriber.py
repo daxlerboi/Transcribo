@@ -6,12 +6,13 @@ import tempfile
 import subprocess
 import urllib.parse
 import base64
+import socket
 import requests
 from ipaddress import ip_address, ip_network
 from fastapi import HTTPException
 from youtube_transcript_api import YouTubeTranscriptApi
 
-WHISPER_ENABLED = os.getenv("WHISPER_ENABLED", "1") == "1"
+WHISPER_ENABLED = os.getenv("WHISPER_ENABLED", "0") == "1"
 _whisper_model = None
 
 def get_whisper_model():
@@ -42,32 +43,39 @@ PRIVATE_NETS = [
 def validate_url(url: str):
     if not url or len(url) > 2048:
         raise HTTPException(400, "URL is empty or too long")
-    parsed = urllib.parse.urlparse(url)
-    if parsed.scheme not in ("http", "https"):
-        raise HTTPException(400, "Only http/https URLs are allowed")
-    if not parsed.netloc:
-        raise HTTPException(400, "Invalid URL — missing hostname")
-    if parsed.scheme == "file":
-        raise HTTPException(400, "file:// URLs are not allowed")
     try:
+        parsed = urllib.parse.urlsplit(url)
         host = parsed.hostname
-        if host:
-            addr = ip_address(host)
-            for net in PRIVATE_NETS:
-                if addr in net:
-                    raise HTTPException(400, "Internal/private IP addresses are not allowed")
+        port = parsed.port
     except ValueError:
-        pass
+        raise HTTPException(400, "Invalid URL")
+    if parsed.scheme not in ("http", "https") or not host:
+        raise HTTPException(400, "Only valid http/https URLs are allowed")
+    if parsed.username or parsed.password:
+        raise HTTPException(400, "URLs containing credentials are not allowed")
+    if port not in (None, 80, 443):
+        raise HTTPException(400, "Custom URL ports are not allowed")
+    try:
+        addresses = {ip_address(host)}
+    except ValueError:
+        try:
+            records = socket.getaddrinfo(host, port or (443 if parsed.scheme == "https" else 80), type=socket.SOCK_STREAM)
+            addresses = {ip_address(record[4][0]) for record in records}
+        except socket.gaierror:
+            raise HTTPException(400, "URL hostname could not be resolved")
+    for address in addresses:
+        if not address.is_global:
+            raise HTTPException(400, "URLs resolving to non-public IP addresses are not allowed")
 
 def extract_video_id(url: str) -> str | None:
     m = re.search(r"(?:v=|youtu\.be/|shorts/)([a-zA-Z0-9_-]{11})", url)
     return m.group(1) if m else None
 
 def detect_platform(url: str) -> str:
-    url_lower = url.lower()
-    if re.search(r"(youtube\.com|youtu\.be)", url_lower):
+    host = (urllib.parse.urlsplit(url).hostname or "").lower().rstrip(".")
+    if host == "youtu.be" or host == "youtube.com" or host.endswith(".youtube.com"):
         return "youtube"
-    if re.search(r"(instagram\.com)", url_lower):
+    if host == "instagram.com" or host.endswith(".instagram.com"):
         return "instagram"
     return "unknown"
 
@@ -206,6 +214,10 @@ def download_audio(url: str) -> str:
                 "--audio-quality", "5",
                 "--no-playlist",
                 "--no-warnings",
+                "--no-call-home",
+                "--restrict-filenames",
+                "--max-filesize", os.getenv("MAX_DOWNLOAD_SIZE", "250M"),
+                "--socket-timeout", "20",
                 "-o", out_template,
                 url,
             ],
@@ -250,6 +262,7 @@ def transcribe_audio(audio_path: str) -> dict:
     }
 
 def process_url(url: str) -> dict:
+    validate_url(url)
     platform = detect_platform(url)
     if platform == "youtube":
         video_id = extract_video_id(url)
