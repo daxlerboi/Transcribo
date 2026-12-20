@@ -1,4 +1,5 @@
-const { app, BrowserWindow, Menu, dialog, Tray, Notification, nativeImage } = require('electron');
+const { app, BrowserWindow, Menu, dialog, Tray, Notification, nativeImage, ipcMain } = require('electron');
+const fs = require('fs');
 const { spawn } = require('child_process');
 const path = require('path');
 const http = require('http');
@@ -120,6 +121,11 @@ function createTray() {
   }
 }
 
+ipcMain.on('transcribo:notify', (_event, payload = {}) => {
+  if (!Notification.isSupported()) return;
+  new Notification({ title: String(payload.title || 'Transcribo').slice(0, 120), body: String(payload.body || '').slice(0, 500) }).show();
+});
+
 function createMenu() {
   const template = [
     {
@@ -150,7 +156,20 @@ function createMenu() {
               filters: [{ name: 'Audio/Video', extensions: ['mp3','mp4','m4a','wav','webm','ogg','mov','avi','mkv'] }],
             });
             if (!result.canceled && result.filePaths[0]) {
-              mainWindow.webContents.executeJavaScript(`window.__electronOpenFile && window.__electronOpenFile(${JSON.stringify(result.filePaths[0])})`);
+              const selectedPath = result.filePaths[0];
+              const extension = path.extname(selectedPath).toLowerCase();
+              const allowed = new Set(['.mp3','.mp4','.m4a','.wav','.webm','.ogg','.mov','.avi','.mkv']);
+              if (!allowed.has(extension)) return;
+              const stats = fs.statSync(selectedPath);
+              if (stats.size > 250 * 1024 * 1024) {
+                dialog.showErrorBox('File too large', 'Choose a file smaller than 250 MB.');
+                return;
+              }
+              const bytes = fs.readFileSync(selectedPath);
+              mainWindow.webContents.send('transcribo:open-file', {
+                name: path.basename(selectedPath),
+                base64: bytes.toString('base64'),
+              });
             }
           },
         },
