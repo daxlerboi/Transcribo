@@ -13,6 +13,9 @@ from fastapi import HTTPException
 from youtube_transcript_api import YouTubeTranscriptApi
 
 WHISPER_ENABLED = os.getenv("WHISPER_ENABLED", "0") == "1"
+GROQ_API_KEY = os.getenv("GROQ_API_KEY", "").strip()
+GROQ_MODEL = os.getenv("GROQ_MODEL", "whisper-large-v3-turbo")
+GROQ_MAX_FILE_SIZE = int(os.getenv("GROQ_MAX_FILE_SIZE", str(25 * 1024 * 1024)))
 _whisper_model = None
 
 def get_whisper_model():
@@ -245,21 +248,88 @@ def _cleanup_dir(d):
         pass
 
 def transcribe_audio(audio_path: str) -> dict:
+    """Transcribe with Groq's hosted Whisper API, avoiding a large local model on Render."""
+    if GROQ_API_KEY:
+        file_size = os.path.getsize(audio_path)
+        if file_size > GROQ_MAX_FILE_SIZE:
+            limit_mb = GROQ_MAX_FILE_SIZE // (1024 * 1024)
+            raise HTTPException(
+                413,
+                f"Audio is too large for the configured Groq limit ({limit_mb} MB). "
+                "Use a shorter or smaller/compressed file.",
+            )
+        try:
+            with open(audio_path, "rb") as audio_file:
+                response = requests.post(
+                    "https://api.groq.com/openai/v1/audio/transcriptions",
+                    headers={"Authorization": f"Bearer {GROQ_API_KEY}"},
+                    data={
+                        "model": GROQ_MODEL,
+                        "response_format": "verbose_json",
+                    },
+                    files={
+                        "file": (
+                            os.path.basename(audio_path),
+                            audio_file,
+                            "application/octet-stream",
+                        )
+                    },
+                    timeout=(30, 600),
+                )
+            if response.status_code >= 400:
+                try:
+                    detail = response.json().get("error", {}).get("message", "")
+                except Exception:
+                    detail = ""
+                if response.status_code == 401:
+                    raise HTTPException(503, "The speech-to-text API key is invalid. Check GROQ_API_KEY in Render.")
+                if response.status_code == 429:
+                    raise HTTPException(429, "The free speech-to-text quota or rate limit has been reached. Please try again later.")
+                if response.status_code == 413:
+                    raise HTTPException(413, "The audio file exceeds the speech-to-text provider's file-size limit.")
+                raise HTTPException(502, detail[:240] or "The speech-to-text provider could not process this audio.")
+            payload = response.json()
+            segments = [
+                {
+                    "start": round(float(segment.get("start", 0)), 2),
+                    "end": round(float(segment.get("end", 0)), 2),
+                    "text": str(segment.get("text", "")).strip(),
+                }
+                for segment in payload.get("segments", [])
+                if str(segment.get("text", "")).strip()
+            ]
+            text = str(payload.get("text", "")).strip()
+            if not text:
+                raise HTTPException(422, "No speech could be detected in this file.")
+            if not segments:
+                segments = [{"start": 0.0, "end": 0.0, "text": text}]
+            return {"text": text, "segments": segments, "language": payload.get("language")}
+        except HTTPException:
+            raise
+        except requests.Timeout:
+            raise HTTPException(504, "Speech-to-text processing timed out. Please try again.")
+        except requests.RequestException:
+            raise HTTPException(502, "Could not reach the speech-to-text provider. Please try again.")
+
     model = get_whisper_model()
-    if not model:
-        raise HTTPException(503, "Whisper speech-to-text is not available on this server. Only YouTube videos with captions are supported.")
-    result = model.transcribe(audio_path)
-    return {
-        "text": result["text"].strip(),
-        "segments": [
-            {
-                "start": round(s["start"], 2),
-                "end": round(s["end"], 2),
-                "text": s["text"].strip(),
-            }
-            for s in result["segments"]
-        ],
-    }
+    if model:
+        result = model.transcribe(audio_path)
+        return {
+            "text": result["text"].strip(),
+            "segments": [
+                {
+                    "start": round(s["start"], 2),
+                    "end": round(s["end"], 2),
+                    "text": s["text"].strip(),
+                }
+                for s in result["segments"]
+            ],
+        }
+    raise HTTPException(
+        503,
+        "Speech-to-text is not configured. Add GROQ_API_KEY as a Render environment variable. "
+        "YouTube videos with available captions can still be transcribed without it.",
+    )
 
 def process_url(url: str) -> dict:
     validate_url(url)
@@ -267,10 +337,24 @@ def process_url(url: str) -> dict:
     if platform == "youtube":
         video_id = extract_video_id(url)
         if video_id:
-            transcript = get_youtube_transcript(video_id)
-            if transcript:
-                return {"platform": platform, "url": url, **transcript}
-            raise HTTPException(404, "No captions found for this video.")
+            try:
+                transcript = get_youtube_transcript(video_id)
+                if transcript:
+                    return {"platform": platform, "url": url, **transcript}
+            except HTTPException as exc:
+                # A missing/blocked caption track should fall through to speech recognition.
+                if exc.status_code not in (404, 502):
+                    raise
+            if not GROQ_API_KEY and not WHISPER_ENABLED:
+                raise HTTPException(
+                    503,
+                    "This YouTube video has no accessible captions. Add GROQ_API_KEY in Render to transcribe videos without captions.",
+                )
+    if not GROQ_API_KEY and not WHISPER_ENABLED:
+        raise HTTPException(
+            503,
+            "Audio transcription is not configured. Add GROQ_API_KEY in Render to transcribe this link.",
+        )
     audio_path = download_audio(url)
     try:
         result = transcribe_audio(audio_path)
