@@ -19,6 +19,8 @@ if not SECRET_KEY:
     if _is_production:
         raise RuntimeError("JWT_SECRET must be set in production")
     SECRET_KEY = "local-development-only-change-before-deploy"
+if _is_production and len(SECRET_KEY) < 32:
+    raise RuntimeError("JWT_SECRET must contain at least 32 characters in production")
 
 
 def _b64url(data: bytes) -> str:
