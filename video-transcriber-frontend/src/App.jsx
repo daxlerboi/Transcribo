@@ -140,11 +140,11 @@ function AuthPage({ mode, onSwitch, onSuccess }) {
           />
           <input
             type="password"
-            placeholder="Password (min 6 chars)"
+            placeholder="Password (min 10 characters)"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             required
-            minLength={6}
+            minLength={10}
             disabled={busy}
           />
           <button type="submit" disabled={busy} className="auth-btn">
@@ -271,6 +271,27 @@ function TranscribePage() {
       try { window.electronAPI.notify(title, body); } catch {}
     }
   };
+
+  useEffect(() => {
+    if (!window.electronAPI?.isElectron || !window.electronAPI.onOpenFile) return;
+    return window.electronAPI.onOpenFile((payload) => {
+      try {
+        if (!payload?.base64 || !payload?.name) return;
+        const binary = atob(payload.base64);
+        const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+        const extension = payload.name.split(".").pop()?.toLowerCase();
+        const mimeTypes = {
+          mp3: "audio/mpeg", mp4: "video/mp4", m4a: "audio/mp4",
+          wav: "audio/wav", webm: "video/webm", ogg: "audio/ogg",
+          mov: "video/quicktime", avi: "video/x-msvideo", mkv: "video/x-matroska",
+        };
+        setFile(new File([bytes], payload.name, { type: mimeTypes[extension] || "application/octet-stream" }));
+        setError("");
+      } catch {
+        setError("Could not open the selected file.");
+      }
+    });
+  }, []);
 
   const handleTranscribe = async () => {
     if (!url.trim()) return;
