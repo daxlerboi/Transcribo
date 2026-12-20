@@ -561,7 +561,7 @@ function TranscribePage() {
           <input
             ref={fileInputRef}
             type="file"
-            accept=".mp3,.mp4,.m4a,.wav,.webm,.ogg,.mov,.avi,.mkv"
+            accept=".flac,.mp3,.mp4,.m4a,.wav,.webm,.ogg,.mpeg,.mpga"
             onChange={handleFileChange}
             className="file-input-hidden"
           />
@@ -579,7 +579,7 @@ function TranscribePage() {
               </div>
             ) : (
               <span className="file-placeholder">
-                Click to select or drag & drop an audio/video file (max 25 MB)
+                Click to select or drag & drop an audio/video file (max 24 MB)
               </span>
             )}
           </div>
