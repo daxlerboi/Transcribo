@@ -1,4 +1,4 @@
-name: Backend tests
+name: Transcribo checks
 
 on:
   push:
@@ -7,20 +7,36 @@ on:
   workflow_dispatch:
 
 jobs:
-  test:
+  backend:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - name: Install dependencies
+      - name: Install backend dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r backend/requirements.txt -r backend/requirements-dev.txt
-      - name: Run tests
+      - name: Run backend tests
         working-directory: backend
         env:
           PYTHONPATH: .
           WHISPER_ENABLED: "0"
         run: pytest -q
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: video-transcriber-frontend/package-lock.json
+      - name: Install frontend dependencies
+        working-directory: video-transcriber-frontend
+        run: npm install
+      - name: Build frontend
+        working-directory: video-transcriber-frontend
+        run: npm run build
