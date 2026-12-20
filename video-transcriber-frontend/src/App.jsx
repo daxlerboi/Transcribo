@@ -528,7 +528,10 @@ function TranscribePage() {
             </div>
           </div>
           <p className="subtitle">
-            Paste a YouTube or Instagram link, or upload a file
+            <InstagramIcon /> Turn Instagram Reels into clean, timestamped transcripts
+          </p>
+          <p className="platform-note">
+            Built for Instagram Reels. YouTube links and audio/video uploads are supported too.
           </p>
         </header>
 
@@ -537,7 +540,7 @@ function TranscribePage() {
             ref={urlRef}
             type="url"
             className="url-input"
-            placeholder="https://youtube.com/watch?v=... or https://instagram.com/reel/..."
+            placeholder="Paste an Instagram Reel link (https://www.instagram.com/reel/...)"
             value={url}
             onChange={(e) => setUrl(e.target.value)}
             onKeyDown={handleKeyDown}
@@ -548,7 +551,7 @@ function TranscribePage() {
             onClick={handleTranscribe}
             disabled={loading || !url.trim()}
           >
-            {loading ? <span className="spinner" /> : "Transcribe"}
+            {loading ? <span className="spinner" /> : (url.includes("youtube.com") || url.includes("youtu.be") ? "Transcribe video" : "Transcribe Reel")}
           </button>
         </div>
 
