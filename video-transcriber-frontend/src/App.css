@@ -1212,3 +1212,373 @@ kbd {
     width: 100%;
   }
 }
+
+
+/* ── Rebuilt small-screen layout ── */
+@media screen and (max-width: 600px) {
+  html, body, #root {
+    width: 100%;
+    max-width: 100%;
+    min-height: 100%;
+    overflow-x: clip;
+  }
+
+  body {
+    font-size: 14px;
+  }
+
+  .app-layout {
+    display: block;
+    width: 100%;
+    min-height: 100dvh;
+    overflow-x: clip;
+  }
+
+  .app-main {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    margin: 0;
+    padding: 16px 14px calc(36px + env(safe-area-inset-bottom));
+  }
+
+  .header {
+    width: 100%;
+    margin: 0 0 24px;
+    text-align: left;
+  }
+
+  .header-top {
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 12px;
+  }
+
+  .header-brand {
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .header-brand .sidebar-toggle {
+    flex: 0 0 34px;
+    width: 34px;
+    height: 38px;
+    padding: 7px;
+  }
+
+  .header-brand > svg {
+    flex: 0 0 22px;
+    width: 22px;
+    height: 22px;
+  }
+
+  .header h1,
+  .header-brand h1 {
+    min-width: 0;
+    font-size: 19px;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+
+  .header-actions {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .header-user {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .user-email {
+    display: none;
+  }
+
+  .theme-toggle {
+    width: 36px;
+    height: 36px;
+    flex: 0 0 36px;
+    padding: 8px;
+  }
+
+  .logout-btn {
+    min-height: 36px;
+    padding: 7px 9px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+
+  .subtitle {
+    max-width: 34rem;
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.5;
+    text-align: left;
+  }
+
+  .input-area {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-width: 0;
+    gap: 9px;
+    margin: 0 0 18px;
+  }
+
+  .url-input {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    min-height: 50px;
+    padding: 13px 14px;
+    font-size: 16px;
+    line-height: 1.35;
+    border-radius: 11px;
+  }
+
+  .url-input::placeholder {
+    font-size: 13px;
+    opacity: 1;
+  }
+
+  .input-area .transcribe-btn,
+  .file-area > .transcribe-btn {
+    display: flex;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    min-height: 48px;
+    margin: 0;
+    padding: 12px 16px;
+    font-size: 14px;
+    border-radius: 11px;
+  }
+
+  .file-area {
+    width: 100%;
+    min-width: 0;
+    margin: 0 0 20px;
+  }
+
+  .file-dropzone {
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    min-height: 116px;
+    align-items: center;
+    justify-content: center;
+    padding: 20px 14px;
+    border-radius: 12px;
+  }
+
+  .file-placeholder {
+    display: block;
+    max-width: 270px;
+    font-size: 13px;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+  }
+
+  .file-selected {
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    flex-direction: column;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .file-name {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    text-align: center;
+  }
+
+  .error {
+    width: 100%;
+    min-width: 0;
+    padding: 12px;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  .loading-bar {
+    width: 100%;
+  }
+
+  .result {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .result-header {
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin: 0 0 14px;
+  }
+
+  .result-actions {
+    display: flex;
+    flex: 1 1 100%;
+    width: 100%;
+    min-width: 0;
+    justify-content: flex-start;
+    gap: 8px;
+    margin: 0;
+  }
+
+  .result-actions > * {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  .icon-btn {
+    display: inline-flex;
+    min-height: 40px;
+    align-items: center;
+    justify-content: center;
+    padding: 8px 12px;
+    font-size: 13px;
+  }
+
+  .transcript-full,
+  .segments {
+    width: 100%;
+    min-width: 0;
+    margin: 0 0 14px;
+    padding: 15px 13px;
+    border-radius: 11px;
+  }
+
+  .transcript-full p {
+    max-width: 100%;
+    font-size: 14px;
+    line-height: 1.7;
+    overflow-wrap: anywhere;
+    word-break: normal;
+  }
+
+  .segment-list,
+  .segment {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .segment {
+    display: flex;
+    gap: 7px;
+    padding: 9px 2px;
+    font-size: 13px;
+  }
+
+  .segment-text {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .segment-copy {
+    opacity: 1;
+    min-width: 28px;
+    min-height: 28px;
+  }
+
+  .kbd-hint {
+    display: block;
+    margin: 20px 0 0 !important;
+    font-size: 11px;
+    line-height: 1.7;
+    text-align: left !important;
+  }
+
+  .sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: min(300px, 86vw);
+    max-width: 86vw;
+    height: 100dvh;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .sidebar-overlay {
+    position: fixed;
+    inset: 0;
+  }
+
+  .history-item-delete {
+    opacity: 1;
+    min-width: 34px;
+    min-height: 34px;
+  }
+
+  .auth-page {
+    display: flex;
+    width: 100%;
+    min-height: 100dvh;
+    align-items: center;
+    justify-content: center;
+    padding: 18px 14px calc(18px + env(safe-area-inset-bottom));
+  }
+
+  .auth-card {
+    width: 100%;
+    max-width: 400px;
+    padding: 32px 20px 24px;
+    border-radius: 14px;
+  }
+
+  .auth-card input {
+    width: 100%;
+    min-width: 0;
+    min-height: 46px;
+    font-size: 16px;
+  }
+}
+
+@media screen and (max-width: 360px) {
+  .app-main {
+    padding-right: 12px;
+    padding-left: 12px;
+  }
+
+  .header-brand {
+    gap: 5px;
+  }
+
+  .header-brand .sidebar-toggle {
+    flex-basis: 30px;
+    width: 30px;
+  }
+
+  .header-brand h1 {
+    font-size: 17px;
+  }
+
+  .header-actions {
+    gap: 4px;
+  }
+
+  .logout-btn {
+    padding-right: 7px;
+    padding-left: 7px;
+  }
+}
