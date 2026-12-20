@@ -48,6 +48,8 @@ def _initialize_and_migrate():
                             if not isinstance(item, dict):
                                 continue
                             item = dict(item)
+                            if collection == "users" and isinstance(item.get("email"), str):
+                                item["email"] = item["email"].strip().lower()
                             item.setdefault("_id", str(uuid.uuid4()))
                             item.setdefault("created_at", datetime.now(timezone.utc).isoformat())
                             conn.execute(
