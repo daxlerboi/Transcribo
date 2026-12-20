@@ -205,36 +205,79 @@ def get_youtube_transcript(video_id: str) -> dict | None:
     msg = str(last_error or "")
     raise HTTPException(502, msg.split("\n")[0] or "Failed to fetch transcript")
 
+def _write_yt_dlp_cookies(out_dir: str) -> str | None:
+    """Convert the optional base64-encoded browser cookie JSON into Netscape format."""
+    if not COOKIES_B64:
+        return None
+    try:
+        cookies = json.loads(base64.b64decode(COOKIES_B64).decode("utf-8"))
+        if not isinstance(cookies, list):
+            return None
+        cookie_path = os.path.join(out_dir, "youtube-cookies.txt")
+        with open(cookie_path, "w", encoding="utf-8") as handle:
+            handle.write("# Netscape HTTP Cookie File\\n")
+            for cookie in cookies:
+                if not isinstance(cookie, dict):
+                    continue
+                domain = str(cookie.get("domain", "")).strip()
+                name = str(cookie.get("name", "")).strip()
+                value = str(cookie.get("value", ""))
+                if not domain or not name:
+                    continue
+                http_only = bool(cookie.get("httpOnly", False))
+                if http_only:
+                    domain = "#HttpOnly_" + domain
+                include_subdomains = "TRUE" if domain.lstrip("#HttpOnly_").startswith(".") else "FALSE"
+                secure = "TRUE" if cookie.get("secure", False) else "FALSE"
+                path = str(cookie.get("path", "/")) or "/"
+                try:
+                    expiry = str(int(cookie.get("expirationDate", cookie.get("expires", 0)) or 0))
+                except (TypeError, ValueError):
+                    expiry = "0"
+                handle.write("\\t".join((domain, include_subdomains, path, secure, expiry, name, value)) + "\\n")
+        return cookie_path
+    except Exception:
+        return None
+
+
 def download_audio(url: str) -> str:
     out_dir = tempfile.mkdtemp(prefix="transcribe_")
     try:
         out_template = os.path.join(out_dir, "%(title)s.%(ext)s")
+        command = [
+            "yt-dlp",
+            "-f", "worstaudio",
+            "-x",
+            "--audio-format", "mp3",
+            "--audio-quality", "5",
+            "--no-playlist",
+            "--no-warnings",
+            "--restrict-filenames",
+            "--max-filesize", os.getenv("MAX_DOWNLOAD_SIZE", "250M"),
+            "--socket-timeout", "20",
+            "-o", out_template,
+        ]
+        cookie_path = _write_yt_dlp_cookies(out_dir)
+        if cookie_path:
+            command.extend(["--cookies", cookie_path])
+        command.append(url)
         result = subprocess.run(
-            [
-                "yt-dlp",
-                "-f", "worstaudio",
-                "-x",
-                "--audio-format", "mp3",
-                "--audio-quality", "5",
-                "--no-playlist",
-                "--no-warnings",
-                "--no-call-home",
-                "--restrict-filenames",
-                "--max-filesize", os.getenv("MAX_DOWNLOAD_SIZE", "250M"),
-                "--socket-timeout", "20",
-                "-o", out_template,
-                url,
-            ],
+            command,
             capture_output=True,
             text=True,
             timeout=600,
         )
         if result.returncode != 0:
-            raise RuntimeError(f"yt-dlp failed: {result.stderr[:500]}")
-        for f in os.listdir(out_dir):
-            if any(f.lower().endswith(ext) for ext in AUDIO_EXTS):
-                audio_path = os.path.join(out_dir, f)
-                return audio_path
+            error = result.stderr[:1200]
+            if "Sign in to confirm" in error or "not a bot" in error.lower():
+                raise HTTPException(
+                    502,
+                    "YouTube blocked this server from downloading the video. Configure a fresh YOUTUBE_COOKIES value in Render, or upload the audio/video file directly.",
+                )
+            raise RuntimeError(f"yt-dlp failed: {error}")
+        for filename in os.listdir(out_dir):
+            if any(filename.lower().endswith(ext) for ext in AUDIO_EXTS):
+                return os.path.join(out_dir, filename)
         raise RuntimeError("No audio file extracted from the URL")
     except Exception:
         _cleanup_dir(out_dir)
