@@ -1,0 +1,3 @@
+# Optional CPU/GPU speech-to-text engine.
+# Install this file in addition to requirements.txt when Whisper transcription is needed.
+openai-whisper>=20240930
