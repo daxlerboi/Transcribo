@@ -1582,3 +1582,26 @@ kbd {
     padding-left: 7px;
   }
 }
+
+
+/* Instagram-first product positioning */
+.header .subtitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 550;
+}
+
+.header .subtitle svg {
+  width: 17px;
+  height: 17px;
+  flex: 0 0 auto;
+  color: #d94683;
+}
+
+.platform-note {
+  margin: 5px 0 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
