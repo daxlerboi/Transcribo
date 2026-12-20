@@ -1,12 +1,11 @@
 services:
   - type: web
     name: transcribo
-    env: python
-    buildCommand: cd video-transcriber-frontend && npm install && npm run build && cd ../backend && pip install -r requirements.txt
-    startCommand: cd backend && uvicorn main:app --host 0.0.0.0 --port $PORT --timeout-keep-alive 600
+    env: docker
+    dockerfilePath: ./Dockerfile
     disk:
       name: transcribo-data
-      mountPath: /var/data
+      mountPath: /app/data
       sizeGB: 1
     envVars:
       - key: JWT_SECRET
@@ -14,7 +13,7 @@ services:
       - key: ENVIRONMENT
         value: production
       - key: DATA_DIR
-        value: /var/data
+        value: /app/data
       - key: WHISPER_ENABLED
         value: "0"
       - key: ORIGINS
