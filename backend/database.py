@@ -94,16 +94,29 @@ async def find_one(collection: str, query: dict) -> dict | None:
     return items[0] if items else None
 
 
+class DuplicateEmailError(ValueError):
+    """Raised when a user email is already registered."""
+
+
 async def insert_one(collection: str, doc: dict) -> dict:
     item = dict(doc)
     item.setdefault("_id", str(uuid.uuid4()))
     item.setdefault("created_at", datetime.now(timezone.utc).isoformat())
     def operation(conn):
-        with conn:
-            conn.execute(
-                "INSERT INTO documents(collection,id,payload,created_at) VALUES(?,?,?,?)",
-                (collection, str(item["_id"]), json.dumps(item, default=str), str(item["created_at"])),
-            )
+        conn.execute("BEGIN IMMEDIATE")
+        if collection == "users":
+            existing = conn.execute(
+                "SELECT payload FROM documents WHERE collection='users'"
+            ).fetchall()
+            email = item.get("email")
+            if any(json.loads(row["payload"]).get("email") == email for row in existing):
+                conn.rollback()
+                raise DuplicateEmailError("Email already registered")
+        conn.execute(
+            "INSERT INTO documents(collection,id,payload,created_at) VALUES(?,?,?,?)",
+            (collection, str(item["_id"]), json.dumps(item, default=str), str(item["created_at"])),
+        )
+        conn.commit()
     async with _lock:
         await asyncio.to_thread(_run, operation)
     return item
