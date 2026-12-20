@@ -5,33 +5,32 @@ import shutil
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, Depends, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from transcriber import process_url, validate_url, transcribe_audio
 from auth import router as auth_router, get_current_user
+from database import find_many, find_one, insert_one, update_one, delete_one
 
 AUDIO_EXTS = {".m4a", ".mp3", ".wav", ".webm", ".ogg", ".mp4", ".mov", ".avi", ".mkv"}
-MAX_FILE_SIZE = 1024 * 1024 * 1024  # 1GB
-
-ORIGINS = os.getenv("ORIGINS", "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173").split(",")
+MAX_FILE_SIZE = int(os.getenv("MAX_FILE_SIZE", str(250 * 1024 * 1024)))
+TRANSCRIPTION_TIMEOUT = int(os.getenv("TRANSCRIPTION_TIMEOUT", "600"))
+TRANSCRIPTION_SEMAPHORE = asyncio.Semaphore(max(1, int(os.getenv("MAX_CONCURRENT_TRANSCRIPTIONS", "1"))))
+ORIGINS = [origin.strip() for origin in os.getenv("ORIGINS", "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173").split(",") if origin.strip()]
 
 app = FastAPI(title="Transcribo API")
-
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ORIGINS,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE"],
+    allow_headers=["Authorization", "Content-Type"],
 )
-
 app.include_router(auth_router)
 
-from database import find_many, find_one, insert_one, update_one, delete_one
 
 class TranscribeRequest(BaseModel):
-    url: str
+    url: str = Field(min_length=1, max_length=2048)
+
 
 class TranscribeResponse(BaseModel):
     text: str
@@ -39,123 +38,112 @@ class TranscribeResponse(BaseModel):
     url: str
     segments: list[dict]
 
+
+class RenameRequest(BaseModel):
+    title: str = Field(min_length=1, max_length=120)
+
+
 @app.post("/api/transcribe", response_model=TranscribeResponse)
 async def transcribe(req: TranscribeRequest, user: dict = Depends(get_current_user)):
     validate_url(req.url)
+    loop = asyncio.get_running_loop()
     try:
-        result = await asyncio.wait_for(
-            asyncio.get_event_loop().run_in_executor(None, process_url, req.url),
-            timeout=600,
-        )
+        async with TRANSCRIPTION_SEMAPHORE:
+            result = await asyncio.wait_for(
+                loop.run_in_executor(None, process_url, req.url),
+                timeout=TRANSCRIPTION_TIMEOUT,
+            )
         title = result.get("segments", [{}])[0].get("text", req.url)[:80]
         await insert_one("transcriptions", {
-            "user_email": user["email"],
-            "title": title,
-            "url": req.url,
-            "platform": result["platform"],
-            "text": result["text"],
-            "segments": result["segments"],
+            "user_email": user["email"], "title": title, "url": req.url,
+            "platform": result["platform"], "text": result["text"], "segments": result["segments"],
         })
         return result
     except asyncio.TimeoutError:
-        raise HTTPException(408, "Transcription timed out")
+        raise HTTPException(408, "Transcription timed out. The worker may finish in the background; please wait before retrying.")
     except HTTPException:
         raise
-    except Exception as e:
-        raise HTTPException(500, str(e)[:500])
+    except Exception:
+        raise HTTPException(500, "Transcription failed. Check the server logs for details.")
+
 
 @app.get("/api/history")
 async def list_history(user: dict = Depends(get_current_user)):
     items = await find_many("transcriptions", {"user_email": user["email"]}, sort_by="created_at", reverse=True)
-    return [
-        {
-            "id": t["_id"],
-            "title": t.get("title", t["url"]),
-            "url": t["url"],
-            "platform": t["platform"],
-            "created_at": t["created_at"],
-        }
-        for t in items
-    ]
+    return [{"id": t["_id"], "title": t.get("title", t["url"]), "url": t["url"], "platform": t["platform"], "created_at": t["created_at"]} for t in items]
 
-class RenameRequest(BaseModel):
-    title: str
 
 @app.patch("/api/history/{item_id}/title")
 async def rename_history(item_id: str, req: RenameRequest, user: dict = Depends(get_current_user)):
     item = await find_one("transcriptions", {"_id": item_id, "user_email": user["email"]})
     if not item:
         raise HTTPException(404, "Not found")
-    await update_one("transcriptions", {"_id": item_id}, {"title": req.title.strip()[:120]})
+    await update_one("transcriptions", {"_id": item_id, "user_email": user["email"]}, {"title": req.title.strip()[:120]})
     return {"ok": True}
+
 
 @app.delete("/api/history/{item_id}")
 async def delete_history(item_id: str, user: dict = Depends(get_current_user)):
     item = await find_one("transcriptions", {"_id": item_id, "user_email": user["email"]})
     if not item:
         raise HTTPException(404, "Not found")
-    await delete_one("transcriptions", {"_id": item_id})
+    await delete_one("transcriptions", {"_id": item_id, "user_email": user["email"]})
     return {"ok": True}
+
 
 @app.get("/api/history/{item_id}")
 async def get_history(item_id: str, user: dict = Depends(get_current_user)):
     item = await find_one("transcriptions", {"_id": item_id, "user_email": user["email"]})
     if not item:
         raise HTTPException(404, "Not found")
-    return {
-        "id": item["_id"],
-        "title": item.get("title", item["url"]),
-        "url": item["url"],
-        "platform": item["platform"],
-        "text": item["text"],
-        "segments": item["segments"],
-        "created_at": item["created_at"],
-    }
+    return {"id": item["_id"], "title": item.get("title", item["url"]), "url": item["url"], "platform": item["platform"], "text": item["text"], "segments": item["segments"], "created_at": item["created_at"]}
+
 
 @app.get("/api/health")
 def health():
     return {"status": "ok"}
 
+
 @app.post("/api/transcribe-file")
 async def transcribe_file(file: UploadFile = File(...), user: dict = Depends(get_current_user)):
-    ext = Path(file.filename).suffix.lower() if file.filename else ""
+    ext = Path(file.filename or "").suffix.lower()
     if ext not in AUDIO_EXTS:
-        raise HTTPException(400, f"Unsupported file type '{ext}'. Supported: {', '.join(sorted(AUDIO_EXTS))}")
+        raise HTTPException(400, f"Unsupported file type. Supported: {', '.join(sorted(AUDIO_EXTS))}")
     tmpdir = tempfile.mkdtemp(prefix="upload_")
+    out_path = os.path.join(tmpdir, f"audio{ext}")
+    size = 0
     try:
-        out_path = os.path.join(tmpdir, f"audio{ext}")
-        with open(out_path, "wb") as f:
-            while True:
-                chunk = await file.read(8 * 1024 * 1024)
-                if not chunk:
-                    break
-                f.write(chunk)
-                if os.path.getsize(out_path) > MAX_FILE_SIZE:
-                    raise HTTPException(413, "File too large — max 1GB")
-        result = await asyncio.wait_for(
-            asyncio.get_event_loop().run_in_executor(None, transcribe_audio, out_path),
-            timeout=600,
-        )
+        with open(out_path, "wb") as output:
+            while chunk := await file.read(1024 * 1024):
+                size += len(chunk)
+                if size > MAX_FILE_SIZE:
+                    raise HTTPException(413, f"File too large — maximum {MAX_FILE_SIZE // (1024 * 1024)} MB")
+                output.write(chunk)
+        loop = asyncio.get_running_loop()
+        async with TRANSCRIPTION_SEMAPHORE:
+            result = await asyncio.wait_for(
+                loop.run_in_executor(None, transcribe_audio, out_path),
+                timeout=TRANSCRIPTION_TIMEOUT,
+            )
         title = result.get("segments", [{}])[0].get("text", file.filename or "untitled")[:80]
+        file_label = Path(file.filename or "upload").name[:255]
         await insert_one("transcriptions", {
-            "user_email": user["email"],
-            "title": title,
-            "url": f"file:{file.filename}",
-            "platform": "local",
-            "text": result["text"],
-            "segments": result["segments"],
+            "user_email": user["email"], "title": title, "url": f"file:{file_label}",
+            "platform": "local", "text": result["text"], "segments": result["segments"],
         })
         result["platform"] = "local"
-        result["url"] = f"file:{file.filename}"
+        result["url"] = f"file:{file_label}"
         return result
     except asyncio.TimeoutError:
-        raise HTTPException(408, "Transcription timed out")
+        raise HTTPException(408, "Transcription timed out. The worker may finish in the background; please wait before retrying.")
     except HTTPException:
         raise
-    except Exception as e:
-        raise HTTPException(500, str(e)[:500])
+    except Exception:
+        raise HTTPException(500, "File transcription failed. Check the server logs for details.")
     finally:
+        await file.close()
         shutil.rmtree(tmpdir, ignore_errors=True)
+
 
 FRONTEND_DIR = Path(os.getenv("FRONTEND_DIR", str(Path(__file__).resolve().parent.parent / "video-transcriber-frontend" / "dist")))
 if FRONTEND_DIR.exists():
